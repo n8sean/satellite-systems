@@ -2,12 +2,10 @@
 
 `satutil` is a C++20 command-line utility for two-body orbital calculations and attitude kinematics. It builds a single executable with CMake and vendors [nlohmann/json](https://github.com/nlohmann/json) 3.12.0 for optional JSON output.
 
-Implemented subcommands today:
+Implemented subcommands:
 
 - `orbit` — circular-orbit period, velocity, specific energy, mean motion, and escape velocity for Earth, Mars, or the Moon; optional Hohmann transfer Δv and time of flight
-- `attitude` — quaternion / Euler / DCM math in the library; CLI modes for angular-rate propagation, attitude-error reports, and JSON dumps of parsed inputs
-
-`telemetry` and `packet` are recognized subcommands and currently print a stub banner only.
+- `attitude` — quaternion, Euler, and DCM conversions; angular-rate propagation; attitude-error reports
 
 ## Build
 
@@ -26,7 +24,7 @@ The executable is `./build/satutil`.
 ctest --test-dir build --output-on-failure
 ```
 
-Unit tests cover orbital formulas, Hohmann transfer numbers, quaternion normalization, Euler/DCM round-trips, and attitude-error angle. CTest also smoke-runs representative CLI commands.
+Unit tests cover orbital formulas, Hohmann transfer numbers, quaternion normalization, Euler/DCM round-trips, and attitude-error angle. CLI tests check conversions, strictly parseable `--json` output, `--omega`/`--error` flag order, and missing `--alt` handling.
 
 ## Usage
 
@@ -38,7 +36,7 @@ Unit tests cover orbital formulas, Hohmann transfer numbers, quaternion normaliz
 
 ### Orbit
 
-Altitude is in meters. `--body` accepts `earth` (default), `mars`, or `moon`. `--json` appends a JSON object after the text report.
+Provide `--alt` or `--sma` in meters. `--body` accepts `earth` (default), `mars`, or `moon`. `--json` writes a single JSON object and no text report.
 
 ```bash
 ./build/satutil orbit --body earth --alt 550000
@@ -47,8 +45,8 @@ Altitude is in meters. `--body` accepts `earth` (default), `mars`, or `moon`. `-
 ```text
   Body				EARTH
   Body Radius			6378.14 km
-  Sattelite Altitude		550.00 km
-  Sattelite Radius		6928.14 km
+  Satellite Altitude		550.00 km
+  Satellite Radius		6928.14 km
   Semi-major Axis		6928.14 km
   ---------------		---------
   Period			95.65 min
@@ -59,16 +57,20 @@ Altitude is in meters. `--body` accepts `earth` (default), `mars`, or `moon`. `-
 ```
 
 ```bash
+./build/satutil orbit --sma 6928137
+```
+
+This SMA is the same 550 km Earth orbit as the altitude example above.
+
+```bash
 ./build/satutil orbit --body mars --alt 400000 --json
 ```
 
-JSON `Period` is in seconds; the text report prints minutes:
-
 ```json
-{"Altitude":400000.0,"Body":"mars","Energy":-5650877.4244623305,"Escape Velocity":4754.3148505172985,"Mean Motion":0.0008871376885332337,"Period":7082.536779119387,"Radius":3789500.0,"SMA":3789500.0,"Velocity":3361.808270696689}
+{"altitude_m":400000.0,"body":"mars","body_radius_m":3389500.0,"energy_j_kg":-5650877.4244623305,"escape_velocity_m_s":4754.3148505172985,"mean_motion_rad_s":0.0008871376885332337,"period_s":7082.536779119387,"radius_m":3789500.0,"sma_m":3789500.0,"velocity_m_s":3361.808270696689}
 ```
 
-Hohmann radii `--r1` and `--r2` are orbital radii in meters, with `r1 < r2`. Pass `--alt` as well so the circular-orbit block has a defined semi-major axis:
+Hohmann radii `--r1` and `--r2` are orbital radii in meters, with `r1 < r2`:
 
 ```bash
 ./build/satutil orbit --body earth --alt 400000 --hohmann --r1 6778000 --r2 13216400
@@ -82,11 +84,41 @@ Hohmann radii `--r1` and `--r2` are orbital radii in meters, with `r1 < r2`. Pas
     Transfer Time		1.38 hr
 ```
 
-`--help` also lists `--sma`. That flag is not parsed by the current CLI.
+Missing `--alt`/`--sma` exits with status 1:
+
+```text
+ERROR: --alt <meters> or --sma <meters> is required
+```
 
 ### Attitude
 
-Angular-rate propagation starts from the identity quaternion:
+`--q`, `--euler`, and `--dcm` print the normalized quaternion plus equivalent Euler angles and DCM.
+
+```bash
+./build/satutil attitude --q 0.7071 0.0 0.0 0.7071
+```
+
+```text
+Input Quaternion
+Quaternion: [0.707107, 0.000000, 0.000000, 0.707107]
+Euler Angles (rad): Roll=0.000000 Pitch=-0.000000 Yaw=1.570796
+DCM:
+		-0.000000 -1.000000 0.000000 
+		1.000000 -0.000000 0.000000 
+		0.000000 0.000000 1.000000 
+```
+
+```bash
+./build/satutil attitude --euler 0.1 0.2 0.3 --deg
+```
+
+```text
+Input Euler (deg): Roll=0.1 Pitch=0.2 Yaw=0.3
+Quaternion: [0.999995, 0.000868, 0.001748, 0.002616]
+Euler Angles (rad): Roll=0.001745 Pitch=0.003491 Yaw=0.005236
+```
+
+Angular-rate propagation starts from the identity quaternion unless `--q` is also given:
 
 ```bash
 ./build/satutil attitude --omega 0.001 0.0 -0.0005 --dt 0.1
@@ -96,10 +128,10 @@ Angular-rate propagation starts from the identity quaternion:
 === Angular Rate Propagation ===
 Input omega (rad/s)	[0.001, 0, -0.0005]
 dt (seconds)		0.1
-Updated Quaternion	[1, 5e-05, 0, -2.5e-05]
+Quaternion: [1.000000, 0.000050, 0.000000, -0.000025]
 ```
 
-Attitude error needs two `--q w x y z` arguments (`q_ref`, then `q_meas`). The report includes error angle, error quaternion, PD torque, B-dot torque, multi-step propagation, `|H|`, stability margin, and actuator power. Default demo rates are used unless `--omega` / `--dt` are supplied **before** `--error`:
+Attitude error needs two `--q w x y z` arguments (`q_ref`, then `q_meas`). `--omega` and `--dt` may appear in any order relative to `--error`. If they are omitted, the report uses demo rates `[0.01, 0.005, 0.002]` rad/s and `dt = 0.01` s.
 
 ```bash
 ./build/satutil attitude --error --q 1 0 0 0 --q 0.7071 0 0 0.7071
@@ -110,34 +142,30 @@ Attitude error needs two `--q w x y z` arguments (`q_ref`, then `q_meas`). The r
   Small-Angle Norm	1.4142 rad
   Yaw   Error		90.0000 deg
   Error Quaternion	[0.7071, 0.0000, 0.0000, 0.7071]
-```
 
-```bash
-./build/satutil attitude --omega 0.02 -0.01 0.005 --dt 0.05 --error --q 1 0 0 0 --q 0.7071 0 0 0.7071
+= B-dot Torque [uN*m]  ----------------------------------------|
+  [-9.0000e-01, -7.8000e-01, 1.8000e-01]
 ```
-
-`--json` on `attitude` dumps the parsed flags, not converted results:
 
 ```bash
 ./build/satutil attitude --q 0.7071 0.0 0.0 0.7071 --json
 ```
 
 ```json
-{"dt":0.01,"help":false,"input_euler":{"pitch":0.0,"roll":0.0,"yaw":0.0},"input_q":{"w":0.7071067811865476,"x":0.0,"y":0.0,"z":0.7071067811865476},"input_q_meas":{"w":1.0,"x":0.0,"y":0.0,"z":0.0},"json_output":true,"mode":"","num_q":1,"str_help":"","use_deg":false,"wx":0.0,"wy":0.0,"wz":0.0}
+{"dcm":[[-2.220446049250313e-16,-1.0000000000000002,0.0],[1.0000000000000002,-2.220446049250313e-16,0.0],[0.0,0.0,1.0]],"euler_rad":{"pitch":-0.0,"roll":0.0,"yaw":1.5707963267948968},"mode":"quaternion","quaternion":{"w":0.7071067811865476,"x":0.0,"y":0.0,"z":0.7071067811865476}}
 ```
 
-`--euler roll pitch yaw` (radians, or degrees with `--deg`) and `--dcm` (nine row-major entries) parse and echo the input. Full conversion routines live in `include/satutil/attitude_utility.h` and are exercised by the unit tests.
-
-More captured runs, including help text and stub subcommands, are in [`examples/sample_outputs.md`](examples/sample_outputs.md).
+More captured runs are in [`examples/sample_outputs.md`](examples/sample_outputs.md).
 
 ## Features
 
 **Orbit**
 
 - Central-body constants for Earth, Mars, and the Moon (`μ` and equatorial radius)
-- Circular-orbit radius from body radius + `--alt`
+- Circular-orbit radius from `--alt` or `--sma`
 - Period `T = 2π √(a³/μ)`, circular speed `√(μ/r)`, specific energy `-μ/(2a)`, mean motion, escape speed
 - Hohmann transfer between two circular orbits: transfer SMA, both burns, and half-period flight time
+- JSON output of computed SI values, including Hohmann results when requested
 
 **Attitude**
 
@@ -146,6 +174,7 @@ More captured runs, including help text and stub subcommands, are in [`examples/
 - First-order quaternion kinematics from body rates
 - Attitude error quaternion and principal angle between two attitudes
 - PD torque, B-dot torque, angular momentum, stability-margin, and power estimates used by `--error`
+- JSON output of computed conversions, propagation, and error metrics
 
 ## Layout
 
@@ -160,7 +189,3 @@ More captured runs, including help text and stub subcommands, are in [`examples/
 ├── third_party/nlohmann/json.hpp
 └── .github/workflows/ci.yml
 ```
-
-## Roadmap
-
-- Fill in the `telemetry` and `packet` subcommands, which currently print a stub banner only.

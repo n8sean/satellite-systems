@@ -61,6 +61,14 @@ int main() {
     assert(dv2 > 800.0 && dv2 < 1100.0);
     assert(t_transfer > 4000.0 && t_transfer < 6000.0);
 
+    const HohmannResult hohmann = ComputeHohmannTransfer(r1, r2, mu);
+    assert(hohmann.valid);
+    assert(near(hohmann.transfer_sma_m, a_trans));
+    assert(near(hohmann.delta_v1_m_s, dv1));
+    assert(near(hohmann.delta_v2_m_s, dv2));
+    assert(near(hohmann.transfer_time_s, t_transfer));
+    assert(!ComputeHohmannTransfer(r2, r1, mu).valid);
+
     // Mars / Moon constants are wired and produce finite circular-orbit values.
     const double r_mars = satutil::R_MARS + 400000.0;
     assert(OrbitalPeriod(r_mars, satutil::MU_MARS) > 0.0);

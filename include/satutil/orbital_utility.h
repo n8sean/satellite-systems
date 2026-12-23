@@ -13,7 +13,7 @@ namespace satutil {
 }
 
 struct orbitParams {
-    std::string body = "Earth";
+    std::string body = "earth";
     double radius = 0.0;
     double sma = 0.0;
     double alt = 0.0;
@@ -22,7 +22,18 @@ struct orbitParams {
     double r1 = 0.0;
     double r2 = 0.0;
     bool json_output = false;
+    bool alt_set = false;
+    bool sma_set = false;
     std::string str_help = "";
+    std::string error = "";
+};
+
+struct HohmannResult {
+    bool valid = false;
+    double transfer_sma_m = 0.0;
+    double delta_v1_m_s = 0.0;
+    double delta_v2_m_s = 0.0;
+    double transfer_time_s = 0.0;
 };
 
 orbitParams GetOrbitalParams(int argc, char* argv[]);
@@ -38,6 +49,8 @@ double MeanMotion(double a, double mu);
 double EscapeVelocity(double r, double mu);
 
 double altitudetoRadius(double r, double alt);
+
+HohmannResult ComputeHohmannTransfer(double r1, double r2, double mu);
 
 void HohmannTransfer(double r1, double r2, double mu);
 

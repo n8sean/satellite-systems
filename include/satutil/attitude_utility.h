@@ -45,7 +45,10 @@ struct AttitudeParams {
     bool use_deg = false;
     bool json_output = false;
     bool help = false;
+    bool omega_set = false;
+    bool error_mode = false;
     std::string str_help = "";
+    std::string error = "";
 };
 
 struct AttitudeError {

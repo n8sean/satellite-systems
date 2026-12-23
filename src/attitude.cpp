@@ -23,6 +23,9 @@ AttitudeParams GetAttitudeParams(int argc, char* argv[]) {
             qtmp.input_q.Normalize();
             if (params.num_q == 0) {
                 params.input_q = qtmp.input_q;  // initial '--q' specified
+                if (params.mode.empty()) {
+                    params.mode = "quaternion";
+                }
             } else {
                 params.input_q_meas = qtmp.input_q;  // second '--q' specified
             }
@@ -33,7 +36,9 @@ AttitudeParams GetAttitudeParams(int argc, char* argv[]) {
             params.input_euler.roll = std::stod(argv[++i]);
             params.input_euler.pitch = std::stod(argv[++i]);
             params.input_euler.yaw = std::stod(argv[++i]);
-            params.mode = "euler";
+            if (!params.error_mode) {
+                params.mode = "euler";
+            }
         } else if (arg == "--dcm" && i + 9 < argc) {
             params.input_dcm.m[0][0] = std::stod(argv[++i]);
             params.input_dcm.m[0][1] = std::stod(argv[++i]);
@@ -46,13 +51,19 @@ AttitudeParams GetAttitudeParams(int argc, char* argv[]) {
             params.input_dcm.m[2][0] = std::stod(argv[++i]);
             params.input_dcm.m[2][1] = std::stod(argv[++i]);
             params.input_dcm.m[2][2] = std::stod(argv[++i]);
-            params.mode = "dcm";
+            if (!params.error_mode) {
+                params.mode = "dcm";
+            }
         } else if (arg == "--omega" && i + 3 < argc) {
             params.wx = std::stod(argv[++i]);
             params.wy = std::stod(argv[++i]);
             params.wz = std::stod(argv[++i]);
-            params.mode = "omega";
+            params.omega_set = true;
+            if (params.mode.empty() || params.mode == "quaternion") {
+                params.mode = "omega";
+            }
         } else if (arg == "--error") {
+            params.error_mode = true;
             params.mode = "error";
         } else if (arg == "--dt" && i+1 < argc) {
             params.dt = std::stod(argv[++i]);
@@ -62,8 +73,11 @@ AttitudeParams GetAttitudeParams(int argc, char* argv[]) {
             params.help = true;
             params.str_help = GetAttitudeHelp();
         } else {
-            std::cout << "Unknown flag: " << arg << std::endl;
+            params.error = "Unknown flag: " + arg;
         }
+    }
+    if (params.error_mode) {
+        params.mode = "error";
     }
     return params;
 }
@@ -650,16 +664,16 @@ ERROR MODE (--error) OUTPUT:
     - Roll / Pitch / Yaw error components
     - Error quaternion
     - PD control torque estimate [Nm]
-    - B-dot (magnetorquer) torque estimate [Nm]
+    - B-dot (magnetorquer) torque estimate [uN*m]
     - Kinematic quaternion propagation over multiple steps
     - Angular momentum |H|
     - Estimated angular acceleration
     - Stability margin (Lyapunov-inspired)
     - Estimated actuator power [W]
 
-    Optional --omega and --dt values are used when supplied; otherwise
-    representative demo rates/inertia are applied for the control & kinematics
-    sections of the report.
+    Optional --omega and --dt values are used when supplied, in any order
+    relative to --error; otherwise representative demo rates/inertia are
+    applied for the control & kinematics sections of the report.
 
 EXAMPLES:
 satutil attitude --q 0.7071 0.0 0.0 0.7071
