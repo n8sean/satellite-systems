@@ -1,11 +1,12 @@
-#include "includes/attitude_utility.h"
+#include "satutil/attitude_utility.h"
 #include <cmath>
 #include <numbers>
 #include <string>
 #include <array>
+#include <algorithm>
 #include <iostream>
 #include <iomanip>
-#include "includes/json.hpp"
+#include <nlohmann/json.hpp>
 using json = nlohmann::json;
 
 
@@ -593,7 +594,7 @@ double ComputePowerConsumption(const std::array<double, 3>& torque_nm,
     return elec_power + base_load_w;
 }
 
-// In attitude.cpp (declared in includes/attitude_utility.h)
+// Declared in include/satutil/attitude_utility.h
 void PropagateQuaternion(Quaternion& q, const std::array<double, 3>& omega, double dt) {
     /* 
     In-place quaternion propagation for efficient real-time attitude updates.

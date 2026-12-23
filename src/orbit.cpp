@@ -1,7 +1,7 @@
 /*
 Focused on circular and elliptical orbits around a central body (primarily Earth by default)
 */
-#include "includes/orbital_utility.h"
+#include "satutil/orbital_utility.h"
 #include <numbers>
 #include <cmath>
 #include <string>

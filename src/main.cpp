@@ -3,10 +3,11 @@
 #include <string>
 #include <vector>
 #include <cstdlib>
+#include <cctype>
 #include <iomanip>
-#include "includes/orbital_utility.h"
-#include "includes/attitude_utility.h"
-#include "includes/json.hpp"
+#include "satutil/orbital_utility.h"
+#include "satutil/attitude_utility.h"
+#include <nlohmann/json.hpp>
 using json = nlohmann::json;
 
 

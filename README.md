@@ -1,119 +1,166 @@
-# **satutil**  
-**Command-line utility for satellite calculations on embedded systems.**
+# satutil
 
-- `satutil` provides lightweight, self-contained orbital mechanics and attitude determination & control (ADCS) calculations suitable for flight software prototyping, ground support tools, and embedded environments.  
-- Written in modern C++20 with minimal dependencies.
-## **Utility Overview**
+`satutil` is a C++20 command-line utility for two-body orbital calculations and attitude kinematics. It builds a single executable with CMake and vendors [nlohmann/json](https://github.com/nlohmann/json) 3.12.0 for optional JSON output.
 
-- **Binary name**: `satutil`
-- **Invocation style**: Subcommands
-- **Implementation approach**:
-> - Modern C++20, standard library only (`<cmath>`, `<vector>`, `<string>`, `<fstream>`, `<iomanip>`).
-> - Core numerical routines in header-only or separate .cpp units that could later be adapted for bare-metal/RTOS targets (static buffers, avoid heavy STL containers in hot paths, consider fixed-point variants later).
-> - Robust CLI parsing (manual argv style), clear --help, human + optional JSON output for scripting/CI/test-vector generation.
-> - Error handling, input validation, and (TODO) versioning to reflect professional flight-software hygiene.
+Implemented subcommands today:
 
-- **Value for embedded satellite work**: These functions mirror computations that run (or are validated) in flight software — orbit propagation initialization, attitude frame transformations, sensor data quality checks on payloads, and reliable packet handling for downlink/telecommand. Use satutil on the ground to generate test vectors, verify embedded implementations, analyze HIL/sim data, or prototype before optimizing for radiation-hardened targets.
+- `orbit` — circular-orbit period, velocity, specific energy, mean motion, and escape velocity for Earth, Mars, or the Moon; optional Hohmann transfer Δv and time of flight
+- `attitude` — quaternion / Euler / DCM math in the library; CLI modes for angular-rate propagation, attitude-error reports, and JSON dumps of parsed inputs
 
-## **Utility Features**
-### **Orbital Mechanics (satutil orbit)**
-- Circular / elliptical orbit parameters around Earth, Mars, or Moon
-- Orbital period, velocity, specific mechanical energy, mean motion, escape velocity
-- Hohmann transfer ΔV and transfer time
-- Optional JSON output
+`telemetry` and `packet` are recognized subcommands and currently print a stub banner only.
 
-### **Attitude & Kinematics (satutil attitude)**
-- Quaternion, Euler angle, and Direction Cosine Matrix (DCM) conversions
-- Angular-rate (ω) kinematic propagation
-- Attitude error metrics between reference and measured quaternions
-- Full ADCS report on --error:
-> - Exact error angle + small-angle norm
-> - Roll / Pitch / Yaw error components
-> - Error quaternion
-> - PD control torque estimate
-> - B-dot (magnetorquer) torque estimate
-> - Multi-step quaternion propagation
-> - Angular momentum |H|
-> - Estimated angular acceleration
-> - Stability margin
-> - Actuator power estimate
-> - Optional --omega / --dt override for control & kinematics sections
-> - JSON output support
+## Build
 
-### **Placeholders (future)**
-- telemetry — sensor telemetry statistics & validation
-- packet — space packet integrity & protocol utility
+Requires a C++20 compiler and CMake 3.16 or newer.
 
-## **Building the Utility**
-### **Requirements**
-- C++20 compiler (g++ ≥ 10 or equivalent)
-- Standard library only (plus the bundled single-header nlohmann/json)
+```bash
+cmake -S . -B build
+cmake --build build
+```
 
-        cd satutil
-        make          # builds ./satutil
-        make clean
-        make rebuild
+The executable is `./build/satutil`.
 
-### **Compiler Flags**
-        -Wall -Wextra -std=c++20 -O2
+## Test
 
-## **Utility Specifications**
-### 1. **Orbital Mechanics Calculator** (`satutil orbit`)  
-**Category**: Calculator  
-**Synopsis**: Compute fundamental two-body/Keplerian parameters used in GNC initialization, orbit maintenance, and delta-v budgeting.   
+```bash
+ctest --test-dir build --output-on-failure
+```
 
-#### **Examples**  
-- Period (s), circular velocity (m/s), specific energy, etc.
-- Hohmann transfer delta-v stubs or escape velocity.
+Unit tests cover orbital formulas, Hohmann transfer numbers, quaternion normalization, Euler/DCM round-trips, and attitude-error angle. CTest also smoke-runs representative CLI commands.
 
-        > satutil orbit --body earth --alt 550000
-        > satutil orbit --body mars --hohmann --r1 6778000 --r2 13216400
+## Usage
 
-#### **Why it supports satellite embedded systems**  
-- Onboard orbit determination/propagation (even simplified analytic versions) and maneuver planning are core to flight software.
-- `satutil` provides a reference implementation and test harness while learning C++ numerical code, that is directly relevant to GNC Engineer and embedded avionics roles.  
-  
-### 2. **Attitude Representation & Kinematics Converter** (`satutil attitude`)  
-**Category**: Number Processor / Calculator  
-**Synopsis**: Handle the quaternion/Euler/DCM conversions and basic operations that dominate ADCS flight software (sensor-to-body frames, control torque commands, etc.).  
+```bash
+./build/satutil
+./build/satutil orbit --help
+./build/satutil attitude --help
+```
 
-#### **Examples**
+### Orbit
 
-- Normalize quaternion, compute principal rotation angle/axis, or simple propagation step (ω × q).
-- Input validation for unit quaternions and singularity warnings (Euler).
+Altitude is in meters. `--body` accepts `earth` (default), `mars`, or `moon`. `--json` appends a JSON object after the text report.
 
-        > satutil attitude --q 0.7071 0.0 0.0 0.7071
-        > satutil attitude --dcm 1 0 0  0 1 0  0 0 1
-        > satutil attitude --euler 0.1 0.2 0.3 --deg
-        > satutil attitude --omega 0.001 0.0 -0.0005 --dt 0.1
+```bash
+./build/satutil orbit --body earth --alt 550000
+```
 
-#### **Why it supports satellite embedded systems**  
-- Quaternions are the workhorse representation in embedded ADCS for numerical stability and efficiency.
-- Building this demonstrates exactly the 3D math and frame-handling skills hiring managers look for in satellite embedded and GNC candidates.
-- Ties very well with sensor fusion and real-time data obtained during flight test.  
+```text
+  Body				EARTH
+  Body Radius			6378.14 km
+  Sattelite Altitude		550.00 km
+  Sattelite Radius		6928.14 km
+  Semi-major Axis		6928.14 km
+  ---------------		---------
+  Period			95.65 min
+  Velocity			7585.09 m/s
+  Specific Mechanical Energy	-28.77 MJ/kg
+  Mean Motion			0.001095 rad/s
+  Escape Velocity		10.73 km/s
+```
 
-### 3. **Sensor Telemetry Statistics & Validation Processor** (`satutil telemetry`)  
-**Category**: Number Processor + Text Utility  
-**Synopsis**: Parse text/CSV (or simple binary-hex) sensor or payload logs and compute engineering statistics plus basic quality checks.  
+```bash
+./build/satutil orbit --body mars --alt 400000 --json
+```
 
-#### **Examples**
+JSON `Period` is in seconds; the text report prints minutes:
 
-- `satutil telemetry --input imu_log.csv --cols 2,3,4 --stats mean,std,min,max --moving-avg 10`.  
-- Flag outliers or compute simple residual stats (echoing your physics-informed fault detection work).
-- Output formatted for quick-look or JSON for automated regression.
+```json
+{"Altitude":400000.0,"Body":"mars","Energy":-5650877.4244623305,"Escape Velocity":4754.3148505172985,"Mean Motion":0.0008871376885332337,"Period":7082.536779119387,"Radius":3789500.0,"SMA":3789500.0,"Velocity":3361.808270696689}
+```
 
-#### **Why it supports satellite embedded systems**  
-Payloads and avionics generate continuous sensor streams (IMU, magnetometer, GPS, temperature, etc.). Ground support tools and even lightweight onboard processing need reliable stats, validation, and fault flagging. This directly leverages your flight test instrumentation and data acquisition background while giving you text parsing + numerical processing practice in C++.  
+Hohmann radii `--r1` and `--r2` are orbital radii in meters, with `r1 < r2`. Pass `--alt` as well so the circular-orbit block has a defined semi-major axis:
 
-### 4. **Space Packet Integrity & Protocol Utility** (`satutil packet`)  
-**Category**: Other Utility (Communications / Data Link Support)  
-**Synopsis**: Compute standard CRCs used in satellite TM/TC and provide lightweight helpers for packet inspection.  
+```bash
+./build/satutil orbit --body earth --alt 400000 --hohmann --r1 6778000 --r2 13216400
+```
 
-#### **Examples**
+```text
+  Hohmann Transfer Params		
+    Transfer SMA		9997.20 km
+    delta_v1 (at r1)		1148.66 m/s
+    delta_v2 (at r2)		969.84 m/s
+    Transfer Time		1.38 hr
+```
 
-- `satutil packet --crc16-ccitt --hex "1A2B3C4D..."` (or file input).
-- CCSDS-style CRC-16-CCITT or CRC-32 (common on many missions).
-- Simple bit-field extraction or hex-dump with offset/length for TM frame validation.
+`--help` also lists `--sma`. That flag is not parsed by the current CLI.
 
-#### **Why it supports satellite embedded systems**  
-Reliable packet framing, error detection, and sequence checking are fundamental to avionics buses, radio interfaces, and payload data handling. Implementing CRC correctly in C++ shows you understand the data-link realities of flight software — a frequent interview topic and a practical skill for embedded roles.
+### Attitude
+
+Angular-rate propagation starts from the identity quaternion:
+
+```bash
+./build/satutil attitude --omega 0.001 0.0 -0.0005 --dt 0.1
+```
+
+```text
+=== Angular Rate Propagation ===
+Input omega (rad/s)	[0.001, 0, -0.0005]
+dt (seconds)		0.1
+Updated Quaternion	[1, 5e-05, 0, -2.5e-05]
+```
+
+Attitude error needs two `--q w x y z` arguments (`q_ref`, then `q_meas`). The report includes error angle, error quaternion, PD torque, B-dot torque, multi-step propagation, `|H|`, stability margin, and actuator power. Default demo rates are used unless `--omega` / `--dt` are supplied **before** `--error`:
+
+```bash
+./build/satutil attitude --error --q 1 0 0 0 --q 0.7071 0 0 0.7071
+```
+
+```text
+  Error Angle		90.0000 deg  (1.5708 rad)
+  Small-Angle Norm	1.4142 rad
+  Yaw   Error		90.0000 deg
+  Error Quaternion	[0.7071, 0.0000, 0.0000, 0.7071]
+```
+
+```bash
+./build/satutil attitude --omega 0.02 -0.01 0.005 --dt 0.05 --error --q 1 0 0 0 --q 0.7071 0 0 0.7071
+```
+
+`--json` on `attitude` dumps the parsed flags, not converted results:
+
+```bash
+./build/satutil attitude --q 0.7071 0.0 0.0 0.7071 --json
+```
+
+```json
+{"dt":0.01,"help":false,"input_euler":{"pitch":0.0,"roll":0.0,"yaw":0.0},"input_q":{"w":0.7071067811865476,"x":0.0,"y":0.0,"z":0.7071067811865476},"input_q_meas":{"w":1.0,"x":0.0,"y":0.0,"z":0.0},"json_output":true,"mode":"","num_q":1,"str_help":"","use_deg":false,"wx":0.0,"wy":0.0,"wz":0.0}
+```
+
+`--euler roll pitch yaw` (radians, or degrees with `--deg`) and `--dcm` (nine row-major entries) parse and echo the input. Full conversion routines live in `include/satutil/attitude_utility.h` and are exercised by the unit tests.
+
+More captured runs, including help text and stub subcommands, are in [`examples/sample_outputs.md`](examples/sample_outputs.md).
+
+## Features
+
+**Orbit**
+
+- Central-body constants for Earth, Mars, and the Moon (`μ` and equatorial radius)
+- Circular-orbit radius from body radius + `--alt`
+- Period `T = 2π √(a³/μ)`, circular speed `√(μ/r)`, specific energy `-μ/(2a)`, mean motion, escape speed
+- Hohmann transfer between two circular orbits: transfer SMA, both burns, and half-period flight time
+
+**Attitude**
+
+- Quaternion normalize, conjugate, multiply
+- Euler (ZYX) ↔ quaternion, quaternion ↔ DCM
+- First-order quaternion kinematics from body rates
+- Attitude error quaternion and principal angle between two attitudes
+- PD torque, B-dot torque, angular momentum, stability-margin, and power estimates used by `--error`
+
+## Layout
+
+```text
+.
+├── CMakeLists.txt
+├── README.md
+├── include/satutil/          # public headers
+├── src/                      # CLI and implementations
+├── tests/                    # assert-based CTest binaries
+├── examples/sample_outputs.md
+├── third_party/nlohmann/json.hpp
+└── .github/workflows/ci.yml
+```
+
+## Roadmap
+
+- Fill in the `telemetry` and `packet` subcommands, which currently print a stub banner only.

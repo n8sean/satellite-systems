@@ -38,6 +38,9 @@
 *.exe
 *.out
 *.app
+satutil
+test_orbit
+test_attitude
 
 # Build directories
 build/
@@ -57,6 +60,13 @@ compile_commands.json
 *.log
 *.bak
 *.swp
+*~
+
+# IDE / editor
+.vscode/
+.idea/
+*.code-workspace
+.DS_Store
 
 # vcpkg
 vcpkg_installed/
